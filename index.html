@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#051f3a">
+<title>いわしのたま — Sardine Bait Ball</title>
+<meta name="description" content="いわしのむれは どうやって たまになる? 5〜9さい むけ ボイドあそび (Reynolds 1986) — Pinda Lab">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #051f3a; color: #e8f4f8;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", "Helvetica Neue", sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+    overscroll-behavior: none;
+  }
+  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; }
+
+  #ui {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) 12px;
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+    pointer-events: none; z-index: 10;
+  }
+  #ui button {
+    pointer-events: auto;
+    background: rgba(8, 24, 44, 0.55);
+    color: #e8f4f8; border: 1px solid rgba(168,216,240,0.25);
+    padding: 9px 13px; border-radius: 999px; font-size: 14px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    cursor: pointer; transition: transform .1s, background .15s;
+    font-weight: 500; letter-spacing: .02em;
+  }
+  #ui button:active { transform: scale(0.94); }
+  #ui button.off { opacity: .42; text-decoration: line-through; }
+  #ui button.species { background: rgba(168,216,240,0.18); border-color: rgba(168,216,240,0.5); }
+
+  #top {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 10px 14px calc(8px) 14px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; z-index: 10;
+  }
+  #title {
+    font-size: 17px; font-weight: 600; letter-spacing: .04em;
+    text-shadow: 0 2px 8px rgba(0,0,0,.6);
+  }
+  #title small { display:block; opacity:.65; font-size:11px; font-weight:400; letter-spacing:.08em; margin-top:2px; }
+  #top-right { display: flex; gap: 6px; pointer-events: auto; }
+  #top-right button {
+    background: rgba(8, 24, 44, 0.55);
+    color: #e8f4f8; border: 1px solid rgba(168,216,240,0.25);
+    width: 32px; height: 32px; border-radius: 50%; font-size: 13px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    cursor: pointer; padding: 0; font-weight: 600;
+  }
+
+  #hint {
+    position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%);
+    background: rgba(8, 24, 44, 0.6); padding: 14px 22px; border-radius: 999px;
+    border: 1px solid rgba(168,216,240,0.3);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    font-size: 14px; pointer-events: none; z-index: 9;
+    text-align: center; max-width: 88vw;
+    transition: opacity .6s; opacity: 1;
+  }
+  #hint.gone { opacity: 0; }
+  #hint b { color: #ffd070; }
+
+  #info-modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+    z-index: 100; backdrop-filter: blur(4px);
+  }
+  #info-modal.open { display: flex; }
+  #info-card {
+    background: #0e3050; border: 1px solid rgba(168,216,240,0.3);
+    border-radius: 18px; padding: 22px 22px 18px; max-width: 460px; width: 100%;
+    max-height: 86vh; overflow-y: auto;
+    box-shadow: 0 30px 90px rgba(0,0,0,.6);
+  }
+  #info-card h2 { margin: 0 0 12px; font-size: 18px; }
+  #info-card p { margin: 8px 0; font-size: 14px; line-height: 1.6; opacity: .92; }
+  #info-card .rule { margin: 10px 0; padding: 10px 12px; background: rgba(168,216,240,0.08); border-radius: 10px; }
+  #info-card .rule b { color: #ffd070; }
+  #info-card .footer { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(168,216,240,0.15); font-size: 12px; opacity: .7; }
+  #info-card .close { float: right; background: rgba(255,255,255,.08); border: none; color: #fff; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+
+  .lang-en .jp { display: none; }
+  :not(.lang-en) .en { display: none; }
+</style>
+</head>
+<body>
+<canvas id="ocean"></canvas>
+
+<div id="top">
+  <div id="title">
+    <span class="jp">いわしのたま</span><span class="en">Sardine Bait Ball</span>
+    <small><span class="jp">むれの ルール — 1986年 ボイズ</span><span class="en">Boids — Reynolds 1986</span></small>
+  </div>
+  <div id="top-right">
+    <button id="lang-btn" title="Language">EN</button>
+    <button id="info-btn" title="About">?</button>
+  </div>
+</div>
+
+<div id="hint">
+  <span class="jp">ゆびで <b>ながく おす</b> と サメ&nbsp;🦈　&nbsp;<b>ちょん</b>っと さわると えさ&nbsp;✨</span>
+  <span class="en"><b>Press &amp; hold</b> = shark&nbsp;🦈　&nbsp;<b>Tap</b> = food&nbsp;✨</span>
+</div>
+
+<div id="ui">
+  <button id="species-btn" class="species"><span class="jp">🐟 イワシ</span><span class="en">🐟 Sardine</span></button>
+  <button id="rule-sep" data-rule="sep"><span class="jp">⚪ はなれる</span><span class="en">⚪ Separate</span></button>
+  <button id="rule-align" data-rule="align"><span class="jp">→ そろえる</span><span class="en">→ Align</span></button>
+  <button id="rule-coh" data-rule="coh"><span class="jp">⚫ あつまる</span><span class="en">⚫ Cohere</span></button>
+</div>
+
+<div id="info-modal">
+  <div id="info-card">
+    <button class="close" aria-label="Close">×</button>
+    <div class="jp">
+      <h2>🐟 いわしのたま って?</h2>
+      <p>うみの なかで サメに おそわれた いわしは、ぎゅっと まるく あつまって <b>「ベイトボール」</b>を つくります。 でも、いわし みんなは リーダーの ゆびじを きいて いる わけ じゃ ありません。</p>
+      <p>ひとり ひとりの いわしは、たった <b>3つの ルール</b> だけを まもって およいで います:</p>
+      <div class="rule"><b>⚪ はなれる</b> — となり と ぶつから ない</div>
+      <div class="rule"><b>→ そろえる</b> — まわりと おなじ むきに およぐ</div>
+      <div class="rule"><b>⚫ あつまる</b> — ばらばらに ならない</div>
+      <p>3つを あわせると、ふしぎ なことに <b>むれ</b> が うまれます。 リーダーは いない のに、みんなで うごく。</p>
+      <p>1986年、クレイグ・レイノルズ さんが この しくみを コンピュータ で さいげんしました。 「ボイズ (Boids)」と なづけられて、いまも アニメ や ゲーム で つかわれて います。</p>
+      <p>うえの ボタンで <b>ルールを ひとつ きって みて</b>。 むれが どう こわれる か、しらべて みよう。</p>
+      <div class="footer">Pinda Lab · 2026</div>
+    </div>
+    <div class="en">
+      <h2>🐟 What's a bait ball?</h2>
+      <p>When sharks attack, sardines pack into a tight defensive sphere called a <b>bait ball</b>. But no fish is in charge. Each one just follows <b>three rules</b>:</p>
+      <div class="rule"><b>⚪ Separate</b> — don't bump your neighbour</div>
+      <div class="rule"><b>→ Align</b> — swim the same way as those near you</div>
+      <div class="rule"><b>⚫ Cohere</b> — don't drift away from the group</div>
+      <p>Combine all three and a flock emerges. No leader needed.</p>
+      <p>In 1986, Craig Reynolds simulated this on a computer. He called the model <b>Boids</b>. It still runs in animated films and games today.</p>
+      <p><b>Try switching one rule off</b> — see how the flock breaks.</p>
+      <div class="footer">Pinda Lab · 2026</div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const canvas = document.getElementById('ocean');
+const ctx = canvas.getContext('2d');
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+let W = 0, H = 0;
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+// ----- species presets -----
+const SPECIES = [
+  { key: 'sardine', label: { jp: '🐟 イワシ', en: '🐟 Sardine' },
+    count: 220, maxSpeed: 2.6, minSpeed: 1.4,
+    sepRadius: 16, alignRadius: 38, cohRadius: 60,
+    sepStrength: 1.6, alignStrength: 1.0, cohStrength: 0.9,
+    bodyLen: 7, bodyAspect: 2.8, color: '#dfeefa', glint: '#9ec9e3', tail: '#b6d6ea' },
+  { key: 'medaka', label: { jp: '🐠 メダカ', en: '🐠 Medaka' },
+    count: 70, maxSpeed: 1.7, minSpeed: 0.8,
+    sepRadius: 26, alignRadius: 55, cohRadius: 80,
+    sepStrength: 1.0, alignStrength: 0.4, cohStrength: 0.45,
+    bodyLen: 8, bodyAspect: 2.4, color: '#ffd070', glint: '#fff0a8', tail: '#e8a830' },
+  { key: 'aji', label: { jp: '🐡 アジ', en: '🐡 Mackerel' },
+    count: 130, maxSpeed: 2.2, minSpeed: 1.2,
+    sepRadius: 22, alignRadius: 48, cohRadius: 75,
+    sepStrength: 1.3, alignStrength: 0.85, cohStrength: 0.7,
+    bodyLen: 10, bodyAspect: 3.0, color: '#a8e0c8', glint: '#dafff0', tail: '#7cc0a4' }
+];
+let speciesIdx = 0;
+
+// ----- state -----
+let boids = [];
+let rules = { sep: true, align: true, coh: true };
+let predator = null;       // {x,y} when shark active
+let predatorTarget = null; // smoothed pos
+let foods = [];            // {x,y,life}
+let bubbles = [];          // ambient bubbles
+let rays = [];             // light rays
+
+function spawn() {
+  const s = SPECIES[speciesIdx];
+  boids = [];
+  for (let i = 0; i < s.count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    boids.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      vx: Math.cos(a) * s.minSpeed,
+      vy: Math.sin(a) * s.minSpeed,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+  for (let i = 0; i < 30; i++) {
+    bubbles.push({ x: Math.random()*W, y: Math.random()*H, r: 1+Math.random()*2.5, vy: 0.2+Math.random()*0.6, drift: Math.random()*Math.PI*2 });
+  }
+  rays = [];
+  for (let i = 0; i < 5; i++) {
+    rays.push({ x: Math.random()*W, w: 40+Math.random()*60, drift: Math.random()*0.3+0.05 });
+  }
+}
+
+// ----- physics step (boids) -----
+function step(dt) {
+  const s = SPECIES[speciesIdx];
+  const sepR2 = s.sepRadius * s.sepRadius;
+  const alignR2 = s.alignRadius * s.alignRadius;
+  const cohR2 = s.cohRadius * s.cohRadius;
+  const wantSep = rules.sep, wantAlign = rules.align, wantCoh = rules.coh;
+  const SHARK_R = 180, SHARK_R2 = SHARK_R * SHARK_R;
+  const FOOD_R = 240, FOOD_R2 = FOOD_R * FOOD_R;
+
+  // smooth predator
+  if (predatorTarget) {
+    if (!predator) predator = { x: predatorTarget.x, y: predatorTarget.y };
+    predator.x += (predatorTarget.x - predator.x) * 0.18;
+    predator.y += (predatorTarget.y - predator.y) * 0.18;
+  }
+
+  for (let i = 0; i < boids.length; i++) {
+    const b = boids[i];
+    let sx = 0, sy = 0;
+    let ax = 0, ay = 0, an = 0;
+    let cx = 0, cy = 0, cn = 0;
+
+    for (let j = 0; j < boids.length; j++) {
+      if (i === j) continue;
+      const o = boids[j];
+      const dx = o.x - b.x;
+      const dy = o.y - b.y;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < cohR2) {
+        if (d2 < sepR2 && wantSep) {
+          const inv = 1 / Math.max(0.7, Math.sqrt(d2));
+          sx -= dx * inv;
+          sy -= dy * inv;
+        }
+        if (d2 < alignR2 && wantAlign) {
+          ax += o.vx; ay += o.vy; an++;
+        }
+        if (wantCoh) {
+          cx += o.x; cy += o.y; cn++;
+        }
+      }
+    }
+
+    let fx = 0, fy = 0;
+    fx += sx * s.sepStrength * 0.55;
+    fy += sy * s.sepStrength * 0.55;
+    if (an > 0) {
+      fx += (ax / an - b.vx) * 0.10 * s.alignStrength;
+      fy += (ay / an - b.vy) * 0.10 * s.alignStrength;
+    }
+    if (cn > 0) {
+      fx += (cx / cn - b.x) * 0.0018 * s.cohStrength;
+      fy += (cy / cn - b.y) * 0.0018 * s.cohStrength;
+    }
+
+    // predator flee
+    if (predator) {
+      const dx = predator.x - b.x;
+      const dy = predator.y - b.y;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < SHARK_R2 && d2 > 1) {
+        const d = Math.sqrt(d2);
+        const flee = (SHARK_R - d) / SHARK_R;
+        const k = flee * flee * 4.5;
+        fx -= dx / d * k;
+        fy -= dy / d * k;
+      }
+    }
+
+    // food attraction
+    for (let k = 0; k < foods.length; k++) {
+      const f = foods[k];
+      const dx = f.x - b.x;
+      const dy = f.y - b.y;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < FOOD_R2 && d2 > 4) {
+        const d = Math.sqrt(d2);
+        const pull = (FOOD_R - d) / FOOD_R * 0.9;
+        fx += dx / d * pull;
+        fy += dy / d * pull;
+      }
+    }
+
+    // gentle current
+    fx += 0.012;
+
+    // edge soft-wall
+    const m = 60;
+    if (b.x < m) fx += (m - b.x) * 0.004;
+    if (b.x > W - m) fx -= (b.x - (W - m)) * 0.004;
+    if (b.y < m) fy += (m - b.y) * 0.004;
+    if (b.y > H - m) fy -= (b.y - (H - m)) * 0.004;
+
+    b.vx += fx;
+    b.vy += fy;
+
+    // limit speed
+    const sp2 = b.vx*b.vx + b.vy*b.vy;
+    if (sp2 > s.maxSpeed * s.maxSpeed) {
+      const sp = Math.sqrt(sp2);
+      b.vx = b.vx / sp * s.maxSpeed;
+      b.vy = b.vy / sp * s.maxSpeed;
+    } else if (sp2 < s.minSpeed * s.minSpeed && sp2 > 0.001) {
+      const sp = Math.sqrt(sp2);
+      b.vx = b.vx / sp * s.minSpeed;
+      b.vy = b.vy / sp * s.minSpeed;
+    }
+
+    b.x += b.vx;
+    b.y += b.vy;
+    b.phase += 0.25;
+
+    // wrap
+    if (b.x < -10) b.x = W + 10;
+    else if (b.x > W + 10) b.x = -10;
+    if (b.y < -10) b.y = H + 10;
+    else if (b.y > H + 10) b.y = -10;
+  }
+
+  // food decay
+  for (let i = foods.length - 1; i >= 0; i--) {
+    foods[i].life--;
+    if (foods[i].life <= 0) foods.splice(i, 1);
+  }
+
+  // bubbles
+  for (const b of bubbles) {
+    b.y -= b.vy;
+    b.drift += 0.03;
+    b.x += Math.sin(b.drift) * 0.4;
+    if (b.y < -10) { b.y = H + 10; b.x = Math.random() * W; }
+  }
+}
+
+// ----- render -----
+function draw(t) {
+  // ocean gradient (cached)
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#1a4d6f');
+  g.addColorStop(0.45, '#0d3252');
+  g.addColorStop(1, '#040f24');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // light rays
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const r of rays) {
+    const x = ((r.x + t * r.drift * 0.02) % (W + 200)) - 100;
+    const grad = ctx.createLinearGradient(x, 0, x + 50, H);
+    grad.addColorStop(0, 'rgba(180,220,240,0.10)');
+    grad.addColorStop(1, 'rgba(180,220,240,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + r.w, 0);
+    ctx.lineTo(x + r.w + 80, H);
+    ctx.lineTo(x - 30, H);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // bubbles
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  for (const b of bubbles) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // food
+  for (const f of foods) {
+    const op = Math.min(1, f.life / 200);
+    const r = 5 + Math.sin(t / 220 + f.x * 0.01) * 1.2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fg = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r * 6);
+    fg.addColorStop(0, `rgba(255,230,140,${op * 0.9})`);
+    fg.addColorStop(0.5, `rgba(255,200,80,${op * 0.25})`);
+    fg.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, r * 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = `rgba(255,235,160,${op})`;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // fish
+  const s = SPECIES[speciesIdx];
+  const bL = s.bodyLen, bW = s.bodyLen / s.bodyAspect;
+  for (const b of boids) {
+    const angle = Math.atan2(b.vy, b.vx);
+    const wag = Math.sin(b.phase) * 0.25;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(angle);
+    // body
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bL, bW, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // tail
+    ctx.fillStyle = s.tail;
+    ctx.beginPath();
+    ctx.moveTo(-bL + 1, 0);
+    ctx.lineTo(-bL - 5, -3 + wag * 2);
+    ctx.lineTo(-bL - 5, 3 + wag * 2);
+    ctx.closePath();
+    ctx.fill();
+    // dorsal glint
+    ctx.fillStyle = s.glint;
+    ctx.beginPath();
+    ctx.ellipse(1, -bW * 0.3, bL * 0.5, bW * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // eye
+    ctx.fillStyle = '#102030';
+    ctx.beginPath();
+    ctx.arc(bL * 0.55, -bW * 0.15, Math.max(0.8, bL * 0.13), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // predator (shark)
+  if (predator) {
+    ctx.save();
+    ctx.translate(predator.x, predator.y);
+    // shark body
+    const sg = ctx.createRadialGradient(0, 0, 5, 0, 0, 50);
+    sg.addColorStop(0, 'rgba(40,55,75,0.95)');
+    sg.addColorStop(0.6, 'rgba(20,30,45,0.85)');
+    sg.addColorStop(1, 'rgba(20,30,45,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 44, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // teeth-circle hint
+    ctx.fillStyle = 'rgba(40,55,75,0.95)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 32, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // eyes
+    ctx.fillStyle = 'rgba(255,200,80,0.9)';
+    ctx.beginPath(); ctx.arc(8, -5, 1.5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(8, 5, 1.5, 0, Math.PI*2); ctx.fill();
+    // ripples
+    const tt = (t % 900) / 900;
+    ctx.strokeStyle = `rgba(220,240,255,${0.45 - tt * 0.45})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 38 + tt * 80, 0, Math.PI * 2); ctx.stroke();
+    const tt2 = ((t + 450) % 900) / 900;
+    ctx.strokeStyle = `rgba(220,240,255,${0.35 - tt2 * 0.35})`;
+    ctx.beginPath(); ctx.arc(0, 0, 38 + tt2 * 80, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // bait-ball glow indicator (when fish are very dense, faint highlight)
+  // (just a count badge — not always visible)
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(33, now - last);
+  last = now;
+  step(dt);
+  draw(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ----- input -----
+const hint = document.getElementById('hint');
+let hintTimer = setTimeout(() => hint.classList.add('gone'), 7500);
+function dismissHint() {
+  hint.classList.add('gone');
+  clearTimeout(hintTimer);
+}
+
+let pointerDown = false;
+let pointerStart = null;
+let pointerMoved = false;
+let holdTimer = null;
+let predatorActive = false;
+
+function onPointerDown(e) {
+  e.preventDefault();
+  if (e.target.closest('button')) return;
+  if (e.target.closest('#info-modal')) return;
+  pointerDown = true;
+  pointerMoved = false;
+  pointerStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+  // becomes shark immediately on hold (or right away, the flee feels good)
+  predatorTarget = { x: e.clientX, y: e.clientY };
+  if (holdTimer) clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => {
+    if (pointerDown) predatorActive = true;
+  }, 130);
+  dismissHint();
+}
+function onPointerMove(e) {
+  if (!pointerDown) return;
+  e.preventDefault();
+  const dx = e.clientX - pointerStart.x;
+  const dy = e.clientY - pointerStart.y;
+  if (dx*dx + dy*dy > 36) { pointerMoved = true; predatorActive = true; }
+  predatorTarget = { x: e.clientX, y: e.clientY };
+}
+function onPointerUp(e) {
+  if (!pointerDown) return;
+  pointerDown = false;
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+  const dt = performance.now() - pointerStart.t;
+  if (!pointerMoved && dt < 220 && !predatorActive) {
+    // tap → drop food
+    foods.push({ x: pointerStart.x, y: pointerStart.y, life: 720 });
+    if (foods.length > 6) foods.shift();
+  }
+  predatorTarget = null;
+  // fade predator out smoothly
+  setTimeout(() => { predator = null; predatorActive = false; }, 100);
+  pointerStart = null;
+}
+
+window.addEventListener('pointerdown', onPointerDown, { passive: false });
+window.addEventListener('pointermove', onPointerMove, { passive: false });
+window.addEventListener('pointerup', onPointerUp, { passive: false });
+window.addEventListener('pointercancel', onPointerUp, { passive: false });
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ----- buttons -----
+const speciesBtn = document.getElementById('species-btn');
+function updateSpeciesBtn() {
+  const s = SPECIES[speciesIdx];
+  speciesBtn.querySelector('.jp').textContent = s.label.jp;
+  speciesBtn.querySelector('.en').textContent = s.label.en;
+}
+speciesBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  speciesIdx = (speciesIdx + 1) % SPECIES.length;
+  spawn();
+  updateSpeciesBtn();
+  dismissHint();
+});
+
+document.querySelectorAll('[data-rule]').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const k = btn.dataset.rule;
+    rules[k] = !rules[k];
+    btn.classList.toggle('off', !rules[k]);
+    dismissHint();
+  });
+});
+
+// language
+const langBtn = document.getElementById('lang-btn');
+function setLang(en) {
+  document.body.classList.toggle('lang-en', en);
+  langBtn.textContent = en ? 'JP' : 'EN';
+  document.documentElement.lang = en ? 'en' : 'ja';
+}
+const browserEN = (navigator.language || '').toLowerCase().startsWith('en');
+setLang(browserEN);
+langBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setLang(!document.body.classList.contains('lang-en'));
+});
+
+// info modal
+const infoModal = document.getElementById('info-modal');
+const infoBtn = document.getElementById('info-btn');
+infoBtn.addEventListener('click', (e) => { e.stopPropagation(); infoModal.classList.add('open'); });
+infoModal.querySelector('.close').addEventListener('click', (e) => { e.stopPropagation(); infoModal.classList.remove('open'); });
+infoModal.addEventListener('click', (e) => { if (e.target === infoModal) infoModal.classList.remove('open'); });
+
+// init
+spawn();
+updateSpeciesBtn();
+</script>
+</body>
+</html>
